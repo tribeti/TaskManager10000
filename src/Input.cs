@@ -29,6 +29,7 @@ public static class Input
             var ki = Console.ReadKey(true);
             var key = ki.Key;
 
+            // Workspace switch: 1 -> 9
             int ws = -1;
             if (!state.SearchMode)
             {
