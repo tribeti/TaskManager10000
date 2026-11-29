@@ -25,7 +25,8 @@ public static class CpuPanel
         grid.AddRow("Uptime", $"[bold]{CpuHelper.GetUptime():dd\\.hh\\:mm\\:ss}[/]");
         // get mainboard and bios info
         (string? MainName, string? MainVer, string? BIOSVer) = CpuHelper.GetMainboardInfo();
-        grid.AddRow("Mainboard", $"[bold]{Markup.Escape(MainName + " " + MainVer)}[/]");
+        string mainboard = string.Join(" ", new[] { MainName, MainVer }.Where(v => !string.IsNullOrWhiteSpace(v)));
+        grid.AddRow("Mainboard", $"[bold]{Markup.Escape(mainboard)}[/]");
         grid.AddRow("BIOS", $"[bold]{Markup.Escape(BIOSVer ?? "Unknown")}[/]");
 
         return new Panel(grid)

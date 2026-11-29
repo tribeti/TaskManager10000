@@ -16,7 +16,7 @@ public partial class CpuHelper : IDisposable
 
     public void WarmUp() => _totalCounter.NextValue();
 
-    public double GetUsage() => Math.Round(_totalCounter.NextValue(), 0);
+    public double GetUsage() => Math.Clamp(Math.Round(_totalCounter.NextValue(), 0), 0, 100);
 
     public static string GetProcessorCoreName()
     {

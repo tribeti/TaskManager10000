@@ -64,8 +64,11 @@ public class NetworkHelper : IDisposable
 
             if (elapsedSeconds > 0)
             {
-                downloadKBps = Math.Round((currentBytesReceived - _lastBytesReceived) / 1024.0 / elapsedSeconds, 2);
-                uploadKBps = Math.Round((currentBytesSent - _lastBytesSent) / 1024.0 / elapsedSeconds, 2);
+                double receivedDelta = Math.Max(0, currentBytesReceived - _lastBytesReceived);
+                double sentDelta = Math.Max(0, currentBytesSent - _lastBytesSent);
+
+                downloadKBps = Math.Round(receivedDelta / 1024.0 / elapsedSeconds, 2);
+                uploadKBps = Math.Round(sentDelta / 1024.0 / elapsedSeconds, 2);
             }
 
             _lastBytesReceived = currentBytesReceived;

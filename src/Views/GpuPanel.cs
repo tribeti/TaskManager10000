@@ -14,8 +14,8 @@ public static class GpuPanel
             .AddItem("Used", gpuUsage, Color.Red)
             .AddItem("Free", 100 - gpuUsage, Color.Green)
         );
-        grid.AddRow("Name", gpuName);
-        grid.AddRow("Driver Version", driverVer);
+        grid.AddRow("Name", Markup.Escape(gpuName));
+        grid.AddRow("Driver Version", Markup.Escape(driverVer));
         grid.AddRow("VRAM", $"{UsedVRAM:N0} MB / {TotalVRAM:N0} MB");
 
         return new Panel(grid)

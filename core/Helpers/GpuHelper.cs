@@ -61,7 +61,7 @@ public class GpuHelper : IDisposable
         if (hasError)
             ReinitCounters();
 
-        return Math.Round(total, 0);
+        return Math.Clamp(Math.Round(total, 0), 0, 100);
     }
 
     private void ReinitCounters()
