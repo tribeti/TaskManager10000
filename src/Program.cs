@@ -151,7 +151,7 @@ class Program
         const int ChromeHeight = 2; // tab bar + hint bar
         int remainingForRows = currentHeight - ChromeHeight;
         int workspaceHeight = workspace == 0
-            ? (int)(remainingForRows * 4.0 / 6.0)
+            ? (int)(remainingForRows * 5.0 / 8.0)
             : remainingForRows;
         int tableChrome = workspace == 0 ? 4 : 3; // panel border + header (+ search caption)
 

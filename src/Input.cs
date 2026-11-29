@@ -29,10 +29,14 @@ public static class Input
             var ki = Console.ReadKey(true);
             var key = ki.Key;
 
-            // Workspace switch: 1 -> 9
             int ws = -1;
-            if (!state.SearchMode && key is >= ConsoleKey.D1 and <= ConsoleKey.D9)
-                ws = key - ConsoleKey.D1;
+            if (!state.SearchMode)
+            {
+                if (key is >= ConsoleKey.D1 and <= ConsoleKey.D9)
+                    ws = key - ConsoleKey.D1;
+                else if (key is >= ConsoleKey.NumPad1 and <= ConsoleKey.NumPad9)
+                    ws = key - ConsoleKey.NumPad1;
+            }
 
             if (ws >= 0)
             {
@@ -58,7 +62,6 @@ public static class Input
                     {
                         state.PortSelectedIndex = selectedIndex;
                         state.PortScrollOffset = scrollOffset;
-                        return (true, false);
                     }
                     else
                     {
@@ -83,7 +86,6 @@ public static class Input
                     {
                         state.PortSelectedIndex = selectedIndex;
                         state.PortScrollOffset = scrollOffset;
-                        return (true, false);
                     }
                     else
                     {
