@@ -23,15 +23,15 @@ public class GpuHelper : IDisposable
         {
             (PdhCounterSet? engines, PdhCounterSet? vram) = TryBuildSets();
 
-            if (_disposed)
-            {
-                engines?.Dispose();
-                vram?.Dispose();
-                return;
-            }
-
             lock (_lock)
             {
+                if (_disposed)
+                {
+                    engines?.Dispose();
+                    vram?.Dispose();
+                    return;
+                }
+
                 _engineSet?.Dispose();
                 _vramSet?.Dispose();
                 _engineSet = engines;

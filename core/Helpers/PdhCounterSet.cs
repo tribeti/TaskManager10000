@@ -76,7 +76,7 @@ public sealed partial class PdhCounterSet : IDisposable
         {
             values[i] = double.NaN;
             if (PdhGetFormattedCounterValue(_counters[i], PdhFmtDouble, out _, out PdhFmtCounterValue v) == 0
-                && v.CStatus == 0)
+                && v.CStatus is 0 or 1)
             {
                 values[i] = v.DoubleValue;
                 readable++;

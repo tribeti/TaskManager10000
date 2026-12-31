@@ -22,6 +22,8 @@ class Program
         var portMonitor = new PortMonitor();
         var (gpuName, gpuDriver, gpuVramTotalMB) = GpuHelper.GetGPUInfo();
 
+        cpu.WarmUp();
+
         // ── Setup UI & State ─────────────────────────────────────
         var layout = AppShell.CreateLayout();
         var viewState = new ViewState();

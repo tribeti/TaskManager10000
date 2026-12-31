@@ -1,56 +1,22 @@
 ﻿using Microsoft.Win32;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace core.Helpers;
 
 public partial class CpuHelper : IDisposable
 {
-    private ulong _lastTotal;
-    private ulong _lastIdle;
-    private bool _seeded;
+    private readonly PerformanceCounter _totalCounter;
+    private bool _disposed;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct FileTime
+    public CpuHelper()
     {
-        public uint Low;
-        public uint High;
-        public readonly ulong Value => ((ulong) High << 32) | Low;
+        _totalCounter = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total");
     }
 
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetSystemTimes(out FileTime idleTime, out FileTime kernelTime, out FileTime userTime);
+    public void WarmUp() => _totalCounter.NextValue();
 
-    // Busy % from GetSystemTimes deltas; kernel time includes idle time, so
-    // busy = Δ(kernel + user) − Δidle. The first call only seeds the
-    // baseline and reports 0.
-    public double GetUsage()
-    {
-        if (!GetSystemTimes(out FileTime idle, out FileTime kernel, out FileTime user))
-            return 0;
-
-        ulong total = kernel.Value + user.Value;
-        ulong idleNow = idle.Value;
-
-        if (!_seeded)
-        {
-            _seeded = true;
-            _lastTotal = total;
-            _lastIdle = idleNow;
-            return 0;
-        }
-
-        ulong totalDelta = total - _lastTotal;
-        ulong idleDelta = idleNow - _lastIdle;
-        _lastTotal = total;
-        _lastIdle = idleNow;
-
-        if (totalDelta == 0)
-            return 0;
-
-        ulong busy = totalDelta > idleDelta ? totalDelta - idleDelta : 0;
-        return Math.Clamp(Math.Round((double) busy / totalDelta * 100, 0), 0, 100);
-    }
+    public double GetUsage() => Math.Clamp(Math.Round(_totalCounter.NextValue(), 0), 0, 100);
 
     public static string GetProcessorCoreName()
     {
@@ -131,5 +97,12 @@ public partial class CpuHelper : IDisposable
     // Retrieved 2026-02-28, License - CC BY-SA 4.0
     public static TimeSpan GetUptime() => TimeSpan.FromMilliseconds(Environment.TickCount64);
 
-    public void Dispose() => GC.SuppressFinalize(this);
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _totalCounter.Dispose();
+        _disposed = true;
+        GC.SuppressFinalize(this);
+    }
 }
