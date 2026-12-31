@@ -8,7 +8,8 @@ public class CpuHelperTests
     public void GetUsage_ShouldReturnValidPercentage()
     {
         using var helper = new CpuHelper();
-        helper.WarmUp();
+        helper.GetUsage(); // seeds the baseline
+        Thread.Sleep(200);
         double usage = helper.GetUsage();
         Assert.InRange(usage, 0.0, 100.0);
     }
@@ -41,7 +42,6 @@ public class CpuHelperTests
     public void Dispose_ShouldNotThrow()
     {
         var helper = new CpuHelper();
-        helper.WarmUp();
         var ex = Record.Exception(() => helper.Dispose());
         Assert.Null(ex);
     }
@@ -50,7 +50,6 @@ public class CpuHelperTests
     public void Dispose_CalledTwice_ShouldNotThrow()
     {
         var helper = new CpuHelper();
-        helper.WarmUp();
         helper.Dispose();
         var ex = Record.Exception(() => helper.Dispose());
         Assert.Null(ex);
@@ -60,7 +59,6 @@ public class CpuHelperTests
     public void GetUsage_CalledMultipleTimes_ShouldReturnValidValues()
     {
         using var helper = new CpuHelper();
-        helper.WarmUp();
 
         for (int i = 0; i < 3; i++)
         {

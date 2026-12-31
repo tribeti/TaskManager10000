@@ -5,12 +5,20 @@ namespace test.Helpers;
 public class GpuHelperTests
 {
     [Fact]
-    public void GetGPUUsage_ShouldReturnValidPercentage()
+    public void GetStats_ShouldReturnValidValues()
     {
         using var helper = new GpuHelper();
-        helper.WarmUp();
-        double usage = helper.GetGPUUsage();
+
+        // The PDH queries are built in the background; give them a moment.
+        (double usage, double vramMB) = (0, 0);
+        for (int i = 0; i < 20 && usage == 0 && vramMB == 0; i++)
+        {
+            (usage, vramMB) = helper.GetStats();
+            Thread.Sleep(150);
+        }
+
         Assert.InRange(usage, 0.0, 100.0);
+        Assert.True(vramMB >= 0, $"VRAM usage should be non-negative, got {vramMB}");
     }
 
     [Fact]
@@ -36,32 +44,15 @@ public class GpuHelperTests
     }
 
     [Fact]
-    public void InitCounters_ShouldReturnNonNullList()
-    {
-        var counters = GpuHelper.InitCounters();
-        Assert.NotNull(counters);
-
-        // Clean up performance counters
-        counters.ForEach(c => c.Dispose());
-    }
-
-    [Fact]
-    public void GetTotalVRamUsage_ShouldReturnNonNegativeValue()
-    {
-        double vramUsage = GpuHelper.GetTotalVRamUsage();
-        Assert.True(vramUsage >= 0, $"VRAM usage should be non-negative, got {vramUsage}");
-    }
-
-    [Fact]
-    public void GetGPUUsage_CalledMultipleTimes_ShouldReturnValidValues()
+    public void GetStats_CalledMultipleTimes_ShouldReturnValidValues()
     {
         using var helper = new GpuHelper();
-        helper.WarmUp();
 
         for (int i = 0; i < 3; i++)
         {
-            double usage = helper.GetGPUUsage();
+            (double usage, double vramMB) = helper.GetStats();
             Assert.InRange(usage, 0.0, 100.0);
+            Assert.True(vramMB >= 0);
         }
     }
 
@@ -69,7 +60,6 @@ public class GpuHelperTests
     public void Dispose_ShouldNotThrow()
     {
         var helper = new GpuHelper();
-        helper.WarmUp();
         var ex = Record.Exception(() => helper.Dispose());
         Assert.Null(ex);
     }
