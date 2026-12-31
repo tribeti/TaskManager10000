@@ -16,10 +16,9 @@ public class NetworkHelperTests
     }
 
     [Fact]
-    public void GetPingAndPacketLoss_ShouldReturnValidPing()
+    public async Task PingOnceAsync_ShouldReturnValidPing()
     {
-        using var helper = new NetworkHelper();
-        var (roundtripMs, packetLossPct) = NetworkHelper.GetPingAndPacketLoss();
+        var (roundtripMs, packetLossPct) = await NetworkHelper.PingOnceAsync();
         Assert.InRange(packetLossPct, 0, 100);
         Assert.True(roundtripMs >= 0, $"Roundtrip time must be non-negative, got {roundtripMs}");
     }

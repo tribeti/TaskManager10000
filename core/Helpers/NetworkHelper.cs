@@ -79,34 +79,23 @@ public class NetworkHelper : IDisposable
         }
     }
 
-    public static (long roundtripMs, int packetLossPct) GetPingAndPacketLoss()
+    public static async Task<(long Rtt, int Loss)> PingOnceAsync()
     {
-        using Ping p = new();
-        var options = new PingOptions { DontFragment = true };
-        byte[] buffer = new byte[32];
-        int sent = 0, received = 0;
-        long totalRtt = 0;
-
-        for (int i = 0; i < 4; i++)
+        try
         {
-            sent++;
-            PingReply reply = p.Send("8.8.8.8", 1000, buffer, options);
-
-            if (reply.Status == IPStatus.Success)
-            {
-                received++;
-                totalRtt += reply.RoundtripTime;
-            }
+            using Ping p = new();
+            PingReply reply = await p.SendPingAsync("8.8.8.8", 1000);
+            return reply.Status == IPStatus.Success ? (reply.RoundtripTime, 0) : (0, 100);
         }
-
-        int packetLossPct = sent > 0 ? ((sent - received) * 100 / sent) : 100;
-        long avgRtt = received > 0 ? totalRtt / received : 0;
-
-        return (avgRtt, packetLossPct);
+        catch
+        {
+            return (0, 100);
+        }
     }
 
     public void Dispose()
     {
         NetworkChange.NetworkAddressChanged -= NetworkChange_NetworkAddressChanged;
+        GC.SuppressFinalize(this);
     }
 }

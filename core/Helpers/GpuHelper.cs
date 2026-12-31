@@ -9,67 +9,158 @@ namespace core.Helpers;
 
 public class GpuHelper : IDisposable
 {
-    private readonly List<PerformanceCounter> _counters;
-    private bool _disposed;
+    private readonly Lock _lock = new();
+    private PdhCounterSet? _engineSet;
+    private PdhCounterSet? _vramSet;
+    private volatile bool _reinitRequested;
+    private volatile bool _disposed;
 
-    public GpuHelper()
+    public GpuHelper() => Task.Run(RunAsync);
+
+    private async Task RunAsync()
     {
-        _counters = InitCounters();
+        while (!_disposed)
+        {
+            (PdhCounterSet? engines, PdhCounterSet? vram) = TryBuildSets();
+
+            lock (_lock)
+            {
+                if (_disposed)
+                {
+                    engines?.Dispose();
+                    vram?.Dispose();
+                    return;
+                }
+
+                _engineSet?.Dispose();
+                _vramSet?.Dispose();
+                _engineSet = engines;
+                _vramSet = vram;
+            }
+
+            if (engines is null && vram is null)
+            {
+                await Task.Delay(5000);
+                continue;
+            }
+
+            while (!_disposed && !_reinitRequested)
+                await Task.Delay(500);
+
+            _reinitRequested = false;
+        }
     }
 
-    public static List<PerformanceCounter> InitCounters()
+    private static (PdhCounterSet? Engines, PdhCounterSet? Vram) TryBuildSets()
     {
+        PdhCounterSet? engines = null;
+        PdhCounterSet? vram = null;
+
         try
         {
+            var paths = new List<string>();
             var category = new PerformanceCounterCategory("GPU Engine");
-            var counterNames = category.GetInstanceNames();
+            foreach (string instance in category.GetInstanceNames())
+            {
+                if (instance.Contains("luid_") && instance.Contains("engtype_3D"))
+                    paths.Add($@"\GPU Engine({instance})\Utilization Percentage");
+            }
 
-            var gpuCounters = counterNames
-                                .Where(counterName => counterName.Contains("luid_") && counterName.Contains("engtype_3D"))
-                                .SelectMany(counterName => category.GetCounters(counterName))
-                                .Where(counter => counter.CounterName.Equals("Utilization Percentage"))
-                                .ToList();
-
-            return gpuCounters;
+            if (paths.Count > 0)
+            {
+                engines = new PdhCounterSet(paths);
+                if (!engines.IsValid)
+                {
+                    engines.Dispose();
+                    engines = null;
+                }
+                else
+                {
+                    engines.WarmUp();
+                }
+            }
         }
         catch
         {
-            return [];
+            engines = null;
         }
-    }
 
-    public void WarmUp()
-    {
-        _counters.ForEach(c => { try { c.NextValue(); } catch { } });
-    }
-
-    public double GetGPUUsage()
-    {
-        if (_counters.Count == 0)
-            return 0;
-
-        bool hasError = false;
-        double total = 0;
-
-        foreach (var c in _counters)
+        try
         {
-            try
-            { total += c.NextValue(); }
-            catch (InvalidOperationException) { hasError = true; }
+            var paths = new List<string>();
+            var category = new PerformanceCounterCategory("GPU Adapter Memory");
+            foreach (string instance in category.GetInstanceNames())
+            {
+                foreach (PerformanceCounter counter in category.GetCounters(instance))
+                {
+                    if (counter.CounterName.EndsWith("Usage"))
+                        paths.Add($@"\GPU Adapter Memory({instance})\{counter.CounterName}");
+                    counter.Dispose();
+                }
+            }
+
+            if (paths.Count > 0)
+            {
+                vram = new PdhCounterSet(paths);
+                if (!vram.IsValid)
+                {
+                    vram.Dispose();
+                    vram = null;
+                }
+                else
+                {
+                    vram.WarmUp();
+                }
+            }
+        }
+        catch
+        {
+            vram = null;
         }
 
-        if (hasError)
-            ReinitCounters();
-
-        return Math.Clamp(Math.Round(total, 0), 0, 100);
+        return (engines, vram);
     }
 
-    private void ReinitCounters()
+    // One collection per UI cycle feeds both the utilization % and the VRAM readout.
+    public (double UsagePercent, double VramUsedMB) GetStats()
     {
-        _counters.ForEach(c => c.Dispose());
-        _counters.Clear();
-        _counters.AddRange(InitCounters());
-        _counters.ForEach(c => { try { c.NextValue(); } catch { } });
+        lock (_lock)
+        {
+            double usage = 0;
+            double vramBytes = 0;
+
+            if (_engineSet is { } engines)
+            {
+                double[]? values = engines.Collect();
+                if (values is null)
+                {
+                    _reinitRequested = true;
+                }
+                else
+                {
+                    foreach (double value in values)
+                    {
+                        if (double.IsNaN(value))
+                            _reinitRequested = true;
+                        else
+                            usage += value;
+                    }
+                }
+            }
+
+            if (_vramSet is { } vram)
+            {
+                double[]? values = vram.Collect();
+                if (values is null)
+                    _reinitRequested = true;
+                else
+                    foreach (double value in values)
+                        if (!double.IsNaN(value))
+                            vramBytes += value;
+            }
+
+            return (Math.Clamp(Math.Round(usage, 0), 0, 100), vramBytes / 1024.0 / 1024.0);
+        }
     }
 
     // not tested on multi-GPU systems, but should return the first GPU's info (maybe igpu idk)
@@ -118,38 +209,19 @@ public class GpuHelper : IDisposable
         return 0;
     }
 
-    // Source - https://stackoverflow.com/a/79422972
-    // Posted by BrainSlugs83, modified by community. See post 'Timeline' for change history
-    // Retrieved 2026-08-15, License - CC BY-SA 4.0
-    private static readonly Lazy<List<Func<long>>> TotalVramUsageCounters = new
-    (
-        () =>
-        {
-            try
-            {
-                var cat = new PerformanceCounterCategory("GPU Adapter Memory");
-                return cat.GetInstanceNames().SelectMany(cat.GetCounters)
-                        .Where(static c => c?.CounterName?.EndsWith("Usage") == true)
-                        .Select(static c => new Func<long>(() => c.NextSample().RawValue))
-                        .ToList();
-            }
-            catch
-            {
-                return [];
-            }
-        },
-        LazyThreadSafetyMode.ExecutionAndPublication
-    );
-
-    public static double GetTotalVRamUsage() => TotalVramUsageCounters.Value.Select(x => x()).Sum() / 1024.0 / 1024.0;
-
     public void Dispose()
     {
         if (_disposed)
             return;
-        _counters.ForEach(c => c.Dispose());
-        _counters.Clear();
         _disposed = true;
+
+        lock (_lock)
+        {
+            _engineSet?.Dispose();
+            _vramSet?.Dispose();
+            _engineSet = null;
+            _vramSet = null;
+        }
         GC.SuppressFinalize(this);
     }
 }
